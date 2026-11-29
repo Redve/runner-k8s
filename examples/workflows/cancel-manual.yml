@@ -1,0 +1,15 @@
+# Expected result: cancelled. hack/e2e/run.sh cancels this run from the
+# Forgejo UI while the step sleeps; the plugin must kill the step's
+# processes and the runner then removes the Pod.
+name: cancel-manual
+on: [push]
+
+jobs:
+  cancelled-by-user:
+    runs-on: k8s
+    steps:
+      - name: Run until cancelled
+        run: |
+          echo "waiting to be cancelled"
+          sleep 600 &
+          sleep 601

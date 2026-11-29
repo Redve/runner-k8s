@@ -1,0 +1,49 @@
+# forgejo-runner (v13.1.0+) configuration using the runner-k8s plugin.
+#
+# Jobs with `runs-on: k8s` run in a Kubernetes Pod. The label is
+#   <runs-on name>:<plugin name>://<default image>
+# and <plugin name> must match a key under `plugins:` below. A job's own
+# `container: image:` takes precedence over the image in the label.
+
+log:
+  level: info
+
+runner:
+  file: .runner
+  capacity: 2
+  timeout: 3h
+  fetch_interval: 2s
+  labels:
+    - "k8s:plugin-k8s://node:22"
+    # Per-label sizing: add another plugin entry (same address, other options)
+    # and a label that uses it, e.g. "k8s-large:plugin-k8s-large://node:22".
+
+# The runner's cache server listens on the runner host, which job Pods usually
+# cannot reach; enable it only if they can.
+cache:
+  enabled: false
+
+container:
+  # Must match the plugin's workspacePath option (both default to /workspace).
+  workdir_parent: /workspace
+
+plugins:
+  plugin-k8s:
+    # Same Pod as the plugin (Helm chart): a socket on a shared emptyDir.
+    address: unix:///run/runner-k8s/plugin.sock
+    # Passed to the plugin verbatim as backend_options. All keys are optional.
+    options:
+      namespace: runner-k8s-jobs
+      cpuRequest: 250m
+      cpuLimit: "2"
+      memoryRequest: 512Mi
+      memoryLimit: 4Gi
+      # nodeSelector: '{"kubernetes.io/arch":"amd64","node-role/ci":"true"}'
+      # serviceAccountName: ci-jobs
+      # imagePullSecrets: regcred,mirror-cred
+      # workspacePath: /workspace
+      # podTTL: 3h
+      # runAsNonRoot: "true"
+      # runAsUser: "1000"
+      # runAsGroup: "1000"
+      # fsGroup: "1000"

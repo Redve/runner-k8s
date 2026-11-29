@@ -1,0 +1,12 @@
+apiVersion: v2
+name: runner-k8s
+description: Forgejo Runner with the runner-k8s plugin, which runs every job in its own Kubernetes Pod
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+# Native sidecar containers (initContainers with restartPolicy: Always).
+kubeVersion: ">=1.29.0-0"
+keywords:
+  - forgejo
+  - ci
+  - runner

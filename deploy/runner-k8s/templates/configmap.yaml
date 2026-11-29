@@ -1,0 +1,31 @@
+{{- include "runner-k8s.validate" . -}}
+{{- $conn := dict
+  "url" .Values.forgejo.url
+  "uuid" .Values.forgejo.uuid
+  "token_url" "file:$CREDENTIALS_DIRECTORY/token"
+-}}
+{{- $config := dict
+  "log" (dict "level" .Values.runner.logLevel)
+  "runner" (dict
+    "file" "/data/.runner"
+    "capacity" .Values.runner.capacity
+    "timeout" .Values.runner.timeout
+    "shutdown_timeout" .Values.runner.shutdownTimeout
+    "fetch_interval" .Values.runner.fetchInterval
+    "labels" .Values.runner.labels)
+  "cache" (dict "enabled" false)
+  "container" (dict "workdir_parent" .Values.runner.workdirParent)
+  "server" (dict "connections" (dict .Values.forgejo.connectionName $conn))
+  "plugins" (include "runner-k8s.plugins" . | fromYaml)
+-}}
+{{- $config = mustMergeOverwrite $config (deepCopy .Values.runner.extraConfig) -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "runner-k8s.fullname" . }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "runner-k8s.labels" . | nindent 4 }}
+data:
+  config.yml: |
+    {{- toYaml $config | nindent 4 }}

@@ -1,0 +1,10 @@
+# Job namespace enforcing Pod Security "restricted", as in production.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: runner-k8s-jobs
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/warn: restricted
+    pod-security.kubernetes.io/audit: restricted

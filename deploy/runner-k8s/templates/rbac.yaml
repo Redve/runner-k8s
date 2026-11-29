@@ -1,0 +1,46 @@
+{{- if .Values.rbac.create }}
+{{- range $ns := splitList "," (include "runner-k8s.jobNamespaces" .) }}
+---
+# What the plugin needs in a job namespace, and nothing else.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "runner-k8s.fullname" $ }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "runner-k8s.labels" $ | nindent 4 }}
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "get", "list", "watch", "delete"]
+  - apiGroups: [""]
+    resources: ["pods/exec"]
+    verbs: ["create"]
+  {{- if $.Values.rbac.podLogs }}
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  {{- end }}
+  {{- if $.Values.rbac.events }}
+  - apiGroups: [""]
+    resources: ["events"]
+    verbs: ["get", "list", "watch"]
+  {{- end }}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "runner-k8s.fullname" $ }}
+  namespace: {{ $ns }}
+  labels:
+    {{- include "runner-k8s.labels" $ | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "runner-k8s.fullname" $ }}
+subjects:
+  - kind: ServiceAccount
+    name: {{ include "runner-k8s.serviceAccountName" $ }}
+    namespace: {{ $.Release.Namespace }}
+{{- end }}
+{{- end }}

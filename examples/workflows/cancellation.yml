@@ -1,0 +1,17 @@
+# Expected result: failure (the job times out). The plugin must kill the
+# running processes and delete the Pod; hack/e2e/run.sh checks that no job
+# Pods are left behind. Cancelling the run from the Forgejo UI exercises the
+# same code path.
+name: cancellation
+on: [push]
+
+jobs:
+  times-out:
+    runs-on: k8s
+    timeout-minutes: 1
+    steps:
+      - name: Sleep past the job timeout
+        run: |
+          echo "sleeping past the 1 minute job timeout"
+          sleep 600 &
+          sleep 601

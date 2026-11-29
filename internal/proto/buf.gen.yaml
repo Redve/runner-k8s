@@ -1,0 +1,17 @@
+# plugin.proto is vendored verbatim from forgejo/runner v13.1.0
+# (act/plugin/proto/v1alpha/plugin.proto). Its go_package points at the runner
+# module, so managed mode rewrites it to ours instead of editing the file.
+version: v2
+managed:
+  enabled: true
+  override:
+    - file_option: go_package
+      path: pluginv1alpha/plugin.proto
+      value: runner-k8s/internal/proto/pluginv1alpha;pluginv1alpha
+plugins:
+  - local: ["go", "tool", "protoc-gen-go"]
+    out: .
+    opt: paths=source_relative
+  - local: ["go", "tool", "protoc-gen-go-grpc"]
+    out: .
+    opt: paths=source_relative

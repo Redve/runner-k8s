@@ -1,0 +1,13 @@
+# A job-level `container:` image overrides the image in the runs-on label.
+name: container-image
+on: [push]
+
+jobs:
+  alpine:
+    runs-on: k8s
+    container:
+      image: docker.io/library/alpine:3.22
+    steps:
+      - run: |
+          cat /etc/alpine-release
+          grep -q Alpine /etc/os-release

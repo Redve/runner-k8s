@@ -1,0 +1,46 @@
+name: multiline
+on: [push]
+
+jobs:
+  scripts:
+    runs-on: k8s
+    steps:
+      - name: Multiline bash with loops, heredocs and stderr
+        shell: bash
+        run: |
+          set -euo pipefail
+          for i in 1 2 3; do
+            echo "line $i"
+          done
+          cat <<'EOF' > "$RUNNER_TEMP/heredoc.txt"
+          quotes: "double" 'single' $NOT_EXPANDED `backticks`
+          EOF
+          grep -q 'NOT_EXPANDED' "$RUNNER_TEMP/heredoc.txt"
+          echo "this goes to stderr" >&2
+
+      - name: POSIX sh
+        shell: sh
+        run: |
+          a=1
+          if [ "$a" = 1 ]; then
+            echo "sh works"
+          fi
+
+      - name: Environment from the workflow
+        env:
+          GREETING: hello world
+          MULTI: |
+            first line
+            second line
+        run: |
+          set -x
+          test "$GREETING" = "hello world"
+          # $(...) strips the trailing newline the YAML block scalar keeps.
+          test "$(printf '%s' "$MULTI")" = "$(printf 'first line\nsecond line')"
+          echo "$MULTI"
+
+      - name: Working directory
+        working-directory: sub/dir
+        run: |
+          pwd
+          case "$(pwd)" in */sub/dir) ;; *) exit 1 ;; esac

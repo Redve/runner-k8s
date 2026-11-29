@@ -1,0 +1,43 @@
+name: outputs
+on: [push]
+
+jobs:
+  produce:
+    runs-on: k8s
+    outputs:
+      color: ${{ steps.pick.outputs.color }}
+    steps:
+      - id: pick
+        name: Write FORGEJO_OUTPUT, FORGEJO_ENV and FORGEJO_PATH
+        run: |
+          echo "color=blue" >> "$FORGEJO_OUTPUT"
+          {
+            echo 'notes<<EOF'
+            echo 'line one'
+            echo 'line two'
+            echo 'EOF'
+          } >> "$FORGEJO_OUTPUT"
+          echo "FROM_ENV_FILE=set-in-step-one" >> "$FORGEJO_ENV"
+          mkdir -p "$RUNNER_TEMP/extra-bin"
+          printf '#!/bin/sh\necho extra-tool-ran\n' > "$RUNNER_TEMP/extra-bin/extra-tool"
+          chmod +x "$RUNNER_TEMP/extra-bin/extra-tool"
+          echo "$RUNNER_TEMP/extra-bin" >> "$FORGEJO_PATH"
+
+      - name: Read them in a later step
+        env:
+          COLOR: ${{ steps.pick.outputs.color }}
+          NOTES: ${{ steps.pick.outputs.notes }}
+        run: |
+          set -eu
+          test "$COLOR" = blue
+          test "$NOTES" = "$(printf 'line one\nline two')"
+          test "$FROM_ENV_FILE" = set-in-step-one
+          test "$(extra-tool)" = extra-tool-ran
+          echo "all outputs read back"
+
+  consume:
+    needs: produce
+    runs-on: k8s
+    steps:
+      - name: Job outputs cross Pods
+        run: test "${{ needs.produce.outputs.color }}" = blue

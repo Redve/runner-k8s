@@ -1,0 +1,51 @@
+# Argo CD Application for the runner-k8s chart, deployed from this repository.
+#
+# The runner token is not in Git: create the Secret named in
+# forgejo.existingSecret with your secrets tooling (SOPS, External Secrets,
+# Sealed Secrets, ...), with the 40 hex character runner secret under `token`.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: forgejo-runner
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://forgejo.example.com/<owner>/runner-k8s.git
+    targetRevision: main
+    path: deploy/runner-k8s
+    helm:
+      valuesObject:
+        # Also the --runner-name the reaper matches; keep it stable.
+        fullnameOverride: forgejo-runner
+        forgejo:
+          url: https://forgejo.example.com
+          uuid: 00000000-0000-0000-0000-000000000000   # from hack/runner-credentials.sh
+          existingSecret: forgejo-runner-token
+        runner:
+          capacity: 4
+          labels:
+            - "k8s:plugin-k8s://node:22"
+            - "k8s-large:plugin-k8s-large://node:22"
+        plugin:
+          image:
+            repository: registry.example.com/runner-k8s
+            tag: "0.1.0"
+          profiles:
+            plugin-k8s:
+              options:
+                cpuRequest: 500m
+                memoryLimit: 4Gi
+            plugin-k8s-large:
+              options:
+                cpuRequest: "2"
+                memoryLimit: 16Gi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: forgejo-runner
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

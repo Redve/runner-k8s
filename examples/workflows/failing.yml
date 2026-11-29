@@ -1,0 +1,19 @@
+# Expected result: failure.
+name: failing
+on: [push]
+
+jobs:
+  fails:
+    runs-on: k8s
+    steps:
+      - name: A failing step
+        run: |
+          echo "about to exit 3"
+          exit 3
+
+      - name: Skipped because the previous step failed
+        run: echo "this must not run"
+
+      - name: Runs on failure
+        if: failure()
+        run: echo "failure() handler ran"

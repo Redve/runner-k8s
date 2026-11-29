@@ -1,0 +1,5 @@
+# Local development cluster for runner-k8s (make kind-up).
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+nodes:
+  - role: control-plane

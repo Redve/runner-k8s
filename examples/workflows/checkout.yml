@@ -1,0 +1,20 @@
+name: checkout
+on: [push]
+
+jobs:
+  checkout:
+    runs-on: k8s
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Inspect the checkout and environment
+        run: |
+          set -eu
+          echo "workspace: $GITHUB_WORKSPACE (pwd: $(pwd))"
+          test "$(pwd)" = "$GITHUB_WORKSPACE"
+          test -f README.md
+          git log -1 --format='commit %H: %s'
+          echo "uid: $(id -u) HOME=$HOME"
+          echo "RUNNER_OS=$RUNNER_OS RUNNER_ARCH=$RUNNER_ARCH machine=$(uname -m)"
+          test "$RUNNER_OS" = Linux
+          node --version

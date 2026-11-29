@@ -1,0 +1,194 @@
+{{- $fullname := include "runner-k8s.fullname" . -}}
+{{- define "runner-k8s.pluginContainer" -}}
+- name: plugin
+  image: {{ include "runner-k8s.image" (dict "image" .Values.plugin.image "default" .Chart.AppVersion) }}
+  imagePullPolicy: {{ .Values.plugin.image.pullPolicy }}
+  {{- if .Values.plugin.nativeSidecar }}
+  restartPolicy: Always
+  {{- end }}
+  args:
+    - --listen=unix:///run/runner-k8s/plugin.sock
+    - --health-listen=:{{ .Values.plugin.healthPort }}
+    - --namespace={{ .Values.jobNamespace.name }}
+    - --reap-namespaces={{ include "runner-k8s.jobNamespaces" . }}
+    - --runner-name={{ include "runner-k8s.fullname" . }}
+    - --shutdown-timeout={{ .Values.runner.shutdownTimeout }}
+    - --unschedulable-timeout={{ .Values.plugin.unschedulableTimeout }}
+    - --reap-interval={{ .Values.plugin.reapInterval }}
+    - --default-pod-ttl={{ .Values.plugin.defaultPodTTL }}
+    - --log-level={{ .Values.plugin.logLevel }}
+    - --log-format={{ .Values.plugin.logFormat }}
+    {{- with .Values.plugin.toolsImage }}
+    - --tools-image={{ . }}
+    {{- end }}
+    {{- range .Values.plugin.extraArgs }}
+    - {{ . | quote }}
+    {{- end }}
+  ports:
+    - name: health
+      containerPort: {{ .Values.plugin.healthPort }}
+      protocol: TCP
+  # The runner starts only once the plugin reaches the Kubernetes API.
+  startupProbe:
+    grpc:
+      port: {{ .Values.plugin.healthPort }}
+    periodSeconds: 2
+    failureThreshold: 60
+  readinessProbe:
+    grpc:
+      port: {{ .Values.plugin.healthPort }}
+    periodSeconds: 10
+  # Liveness ignores the Kubernetes API, so an API outage does not restart it.
+  livenessProbe:
+    grpc:
+      port: {{ .Values.plugin.healthPort }}
+      service: liveness
+    periodSeconds: 20
+    failureThreshold: 3
+  securityContext:
+    runAsUser: 65532
+    # Shared with the runner, so it can open the 0660 socket.
+    runAsGroup: 1000
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: ["ALL"]
+  resources:
+    {{- toYaml .Values.plugin.resources | nindent 4 }}
+  volumeMounts:
+    - name: plugin-socket
+      mountPath: /run/runner-k8s
+    # Only the plugin gets API credentials.
+    - name: kube-api-access
+      mountPath: /var/run/secrets/kubernetes.io/serviceaccount
+      readOnly: true
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $fullname }}
+  namespace: {{ .Release.Namespace }}
+  labels:
+    {{- include "runner-k8s.labels" . | nindent 4 }}
+spec:
+  # One runner registration serves one runner process.
+  replicas: 1
+  # Never two runners with the same identity; the old Pod drains first.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "runner-k8s.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "runner-k8s.selectorLabels" . | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      annotations:
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        {{- with .Values.podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      serviceAccountName: {{ include "runner-k8s.serviceAccountName" . }}
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: {{ .Values.terminationGracePeriodSeconds }}
+      {{- with .Values.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      {{- if .Values.plugin.nativeSidecar }}
+      initContainers:
+        {{- include "runner-k8s.pluginContainer" . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: runner
+          image: {{ include "runner-k8s.image" (dict "image" .Values.runner.image "default" "latest") }}
+          imagePullPolicy: {{ .Values.runner.image.pullPolicy }}
+          command: ["forgejo-runner", "daemon", "--config", "/etc/forgejo-runner/config.yml"]
+          env:
+            - name: HOME
+              value: /data
+            # token_url: file:$CREDENTIALS_DIRECTORY/token
+            - name: CREDENTIALS_DIRECTORY
+              value: /run/secrets/forgejo-runner
+            {{- with .Values.runner.env }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          securityContext:
+            runAsUser: 1000
+            runAsGroup: 1000
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.runner.resources | nindent 12 }}
+          volumeMounts:
+            - name: config
+              mountPath: /etc/forgejo-runner
+              readOnly: true
+            - name: token
+              mountPath: /run/secrets/forgejo-runner
+              readOnly: true
+            - name: plugin-socket
+              mountPath: /run/runner-k8s
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+        {{- if not .Values.plugin.nativeSidecar }}
+        {{- include "runner-k8s.pluginContainer" . | nindent 8 }}
+        {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $fullname }}
+        - name: token
+          secret:
+            secretName: {{ include "runner-k8s.secretName" . }}
+            defaultMode: 0440
+            items:
+              - key: {{ .Values.forgejo.existingSecretKey }}
+                path: token
+        - name: plugin-socket
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+        - name: data
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: kube-api-access
+          projected:
+            defaultMode: 0444
+            sources:
+              - serviceAccountToken:
+                  path: token
+                  expirationSeconds: 3607
+              - configMap:
+                  name: kube-root-ca.crt
+                  items:
+                    - key: ca.crt
+                      path: ca.crt
+              - downwardAPI:
+                  items:
+                    - path: namespace
+                      fieldRef:
+                        fieldPath: metadata.namespace
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

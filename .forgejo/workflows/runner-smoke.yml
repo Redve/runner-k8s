@@ -1,0 +1,29 @@
+# A quick check that the Kubernetes runner works. Runs on every push, and
+# from the Actions tab ("Run workflow").
+name: runner smoke test
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  hello:
+    runs-on: k8s   # the talos-k8s runner: this job gets its own Pod
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Where am I?
+        run: |
+          echo "Hello from Pod $(hostname)"
+          echo "Image: $(. /etc/os-release && echo "$PRETTY_NAME"), Node $(node --version)"
+          echo "User: $(id)"
+          echo "Runner: $RUNNER_OS / $RUNNER_ARCH"
+          echo "Workspace: $(pwd)"
+          ls
+
+      - name: Pass a value to the next step
+        id: greet
+        run: echo "message=hello from step one" >> "$FORGEJO_OUTPUT"
+
+      - name: Read it back
+        run: |
+          echo "Step one said: ${{ steps.greet.outputs.message }}"

@@ -1,0 +1,7 @@
+bin/
+.git/
+test/
+examples/
+hack/
+deploy/
+*.md

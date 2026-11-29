@@ -1,0 +1,12 @@
+Forgejo Runner {{ include "runner-k8s.fullname" . }} connects to {{ .Values.forgejo.url }}.
+Jobs run as Pods in: {{ include "runner-k8s.jobNamespaces" . }}
+
+Labels:
+{{- range .Values.runner.labels }}
+  {{ . }}
+{{- end }}
+
+Check it:
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "runner-k8s.fullname" . }} -c runner
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "runner-k8s.fullname" . }} -c plugin
+  kubectl -n {{ .Values.jobNamespace.name }} get pods -l runner-k8s.forgejo.org/runner={{ include "runner-k8s.fullname" . }}

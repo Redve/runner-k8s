@@ -1,0 +1,21 @@
+# Needs a repository with a large/ directory (hack/e2e/run.sh generates one:
+# thousands of small files plus a big binary with its checksum).
+name: large-checkout
+on: [push]
+
+jobs:
+  large:
+    runs-on: k8s
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify the large tree
+        run: |
+          set -eu
+          files=$(find large -type f | wc -l)
+          echo "files: $files"
+          test "$files" -ge 3000
+          (cd large && sha256sum -c blob.sha256)
+          du -sh .git large

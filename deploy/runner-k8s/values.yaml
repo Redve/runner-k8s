@@ -1,0 +1,132 @@
+# Forgejo Runner + runner-k8s in one Pod. The runner talks to the plugin over a
+# UNIX socket on a shared emptyDir; the plugin creates one Pod per job in
+# jobNamespace.
+
+nameOverride: ""
+fullnameOverride: ""
+
+forgejo:
+  # Forgejo instance URL, reachable from this Pod AND from job Pods
+  # (actions/checkout clones from it). Required.
+  url: ""
+  # Runner identity, from offline registration (see the README):
+  #   hack/runner-credentials.sh runner.secret   # creates the secret, prints the UUID
+  #   forgejo forgejo-cli actions register --name <name> --secret-file runner.secret
+  # Required.
+  uuid: ""
+  # The runner token (the 40 hex character secret). Prefer existingSecret so
+  # it stays out of Git; if token is set the chart creates the Secret.
+  token: ""
+  existingSecret: ""
+  existingSecretKey: token
+  # Name of the connection in the runner config.
+  connectionName: forgejo
+
+runner:
+  image:
+    repository: data.forgejo.org/forgejo/runner
+    tag: "13.1.0"
+    digest: ""
+    pullPolicy: IfNotPresent
+  # Jobs run concurrently by this runner.
+  capacity: 2
+  # Maximum duration of a job.
+  timeout: 3h
+  # On shutdown, how long running jobs may continue. Keep
+  # terminationGracePeriodSeconds above this.
+  shutdownTimeout: 3h
+  fetchInterval: 5s
+  logLevel: info
+  # <runs-on name>:<plugin profile>://<default image>. Every scheme must be a
+  # key of plugin.profiles.
+  labels:
+    - "k8s:plugin-k8s://node:22"
+  # Must match the workspacePath option (both default to /workspace).
+  workdirParent: /workspace
+  # Deep-merged into the generated config.yml (e.g. runner.insecure: true).
+  extraConfig: {}
+  env: []
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+
+plugin:
+  image:
+    # Required: where you pushed the image, e.g. registry.example.com/runner-k8s.
+    repository: ""
+    # Defaults to the chart's appVersion.
+    tag: ""
+    digest: ""
+    pullPolicy: IfNotPresent
+  # Run the plugin as a native sidecar (Kubernetes 1.29+): it starts before
+  # the runner and stops after it, so draining jobs keep their backend.
+  nativeSidecar: true
+  logLevel: info
+  logFormat: json
+  # Image with the static busybox copied into job Pods (for mirrors and
+  # air-gapped clusters). Empty: the plugin's pinned default.
+  toolsImage: ""
+  unschedulableTimeout: 2m
+  reapInterval: 5m
+  defaultPodTTL: 3h
+  healthPort: 8081
+  extraArgs: []
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+  # Plugin entries in the runner config, all served by this plugin. Use
+  # several (with a label each) for different sizes. Options are documented
+  # in the README; `namespace` defaults to jobNamespace.name.
+  profiles:
+    plugin-k8s:
+      options:
+        cpuRequest: 250m
+        memoryRequest: 512Mi
+        memoryLimit: 4Gi
+
+jobNamespace:
+  name: runner-k8s-jobs
+  # Create the namespace (set false if it is managed elsewhere).
+  create: true
+  # Pod Security Admission level enforced on the namespace ("" for none).
+  podSecurity: restricted
+  labels: {}
+  annotations: {}
+
+# Additional namespaces that profiles use, for RBAC and the reaper. Namespaces
+# named in plugin.profiles.*.options.namespace are included automatically.
+extraJobNamespaces: []
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+rbac:
+  create: true
+  # Read-only extras that make job logs more helpful (container logs and
+  # Kubernetes events while a job Pod starts).
+  podLogs: true
+  events: true
+
+# Must exceed runner.shutdownTimeout so running jobs can finish on rollout.
+terminationGracePeriodSeconds: 10860
+
+podAnnotations: {}
+podLabels: {}
+priorityClassName: ""
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
